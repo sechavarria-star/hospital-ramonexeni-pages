@@ -54,7 +54,7 @@ Tablas principales:
 
 | Tabla | Qué guarda |
 |---|---|
-| `pacientes` | Padrón (≈151 mil del hospital + altas por WhatsApp/Telegram/web). `origen_alta`: `hospital`, `whatsapp`, `telegram`, `web_hospital` |
+| `pacientes` | Padrón (≈155 mil del hospital + altas por WhatsApp/Telegram/web). `origen_alta`: `hospital`, `whatsapp`, `telegram`, `web_hospital`. Clave única: `dni` |
 | `turnos` | Agenda. `estado`: Libre, Libre Hospital, Reservado, Confirmado, Presente, Atendido, Cancelado, Ausente, Bloqueado. `canal`: `whatsapp`, `telegram`, `web` |
 | `lineas_pacientes` | Qué pacientes maneja cada línea (número de WhatsApp o `tg:<id>`) |
 | `profesionales`, `especialidades`, `config_agendas` | Quién atiende, qué y cuándo |
@@ -70,6 +70,25 @@ El backoffice lee algunas tablas a través de vistas `v_*_compat`. Hay vistas op
 **Cambios de esquema:** siempre como migración (`supabase/migrations` o `apply_migration`), aditivos y
 coordinados con el dueño del agente. Varios objetos viejos se crearon desde el SQL Editor y no figuran
 en el historial de migraciones.
+
+### Padrón de pacientes del hospital
+
+El hospital manda cada mes un Excel con el padrón completo (columnas APELLIDO, NOMBRE, DOCUMENTO,
+FECHA DE NAC., SEXO, DOMICILIO, CONTACTO, OBRA SOCIAL) a una carpeta del Drive compartido del proyecto.
+
+- **Regla: sólo se agregan pacientes nuevos; nunca se pisan los existentes.** La clave es el `dni`: un
+  DNI que ya está se saltea entero, incluidos los cargados por WhatsApp/Telegram con datos de la familia.
+- **Siempre el archivo más nuevo:** cada Excel es el padrón completo, no hace falta cargar los anteriores.
+- **Limpieza:** DNI de 7 u 8 dígitos, menores de 18, fecha de nacimiento válida, apellido y nombre;
+  duplicados dentro del archivo → queda el registro más completo.
+- **Automático:** el workflow de n8n "Actualizacion de pacientes" revisa la carpeta **los viernes a las
+  23 h**. Si hay un archivo nuevo, inserta sólo los DNI nuevos, guarda el CSV de descartados, mueve el
+  original a la carpeta de procesados y manda un mail con el resumen **sólo al equipo de GIWA**.
+
+| Carga | Resultado |
+|---|---|
+| Septiembre 2026 (automática) | Padrón inicial: 151.142 pacientes |
+| Diciembre 2026 (manual, 11/12) | +4.296 nuevos; 149.830 ya existían y no se tocaron |
 
 ---
 
@@ -186,16 +205,19 @@ El sistema maneja datos de **menores** (nombre, DNI, fecha de nacimiento, contac
 
 ## 10. Pendientes conocidos
 
-- **Telegram en el backoffice:** ya están el contador y el filtro de origen, los colores por origen y
-  el contacto "Tg: / Ws:" en Handoff. Falta: el canal de cada turno, el contacto según canal en Turnos
-  y en la agenda impresa, el motivo de cancelación por Telegram, y en Handoff el encabezado del chat y
-  no mostrar "Ventana 24h" en chats de Telegram.
+- **Telegram en el backoffice:** ya están el contador y el filtro de origen, los colores por origen, la
+  columna **Origen** en Turnos (WhatsApp / Telegram / Web) y el contacto "Tg: / Ws:" en Handoff. Falta:
+  el contacto según canal en Turnos y en la agenda impresa, el motivo de cancelación por Telegram, y en
+  Handoff el encabezado del chat y no mostrar "Ventana 24h" en chats de Telegram.
 - **Licencias de último momento:** al guardar una licencia, el front llama a `dispararFlujoN8n`, que
   no existe en el servidor de la v2. Confirmar con quien mantiene el agente qué cancela y avisa los
   turnos afectados.
+- **Padrón automático:** el workflow se arregló en diciembre 2026, pero falta verlo andar con un archivo
+  real (subida del CSV de descartados, movimiento del original y mail).
+- Tokens escritos dentro de algunos workflows de n8n: pasarlos a credenciales y rotarlos.
 
 ### Decisiones tomadas
 
 - Handoff: en el hilo se muestra "Operador", no el nombre de quien respondió.
 - Handoff: "Devolver al bot" no le avisa al paciente de Telegram.
-- Tokens escritos dentro de algunos workflows de n8n: pasarlos a credenciales y rotarlos.
+- Padrón: se agregan sólo pacientes nuevos por DNI; nunca se modifican los existentes.
