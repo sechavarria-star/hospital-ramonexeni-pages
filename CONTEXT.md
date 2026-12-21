@@ -71,6 +71,21 @@ El backoffice lee algunas tablas a través de vistas `v_*_compat`. Hay vistas op
 coordinados con el dueño del agente. Varios objetos viejos se crearon desde el SQL Editor y no figuran
 en el historial de migraciones.
 
+### Especialidades con y sin "primera vez" (turnos generales)
+
+Desde diciembre 2026 hay especialidades que no distinguen pacientes nuevos de controles (p. ej.
+Otorrinolaringología):
+
+- `especialidades.pregunta_primera_vez`: si está en `true`, el bot pregunta si el paciente ya se atendió y
+  la agenda reparte cupos en `turnos_primera_vez` y `turnos_recurrentes`. Si está en `false`, no pregunta y
+  la agenda usa sólo `config_agendas.turnos_generales`.
+- Los turnos de esas agendas se generan con `tipo_turno = 'general'` (además de `primera_vez` y `recurrente`).
+- Regla `config_algun_cupo`: toda agenda necesita al menos un cupo, sumando los tres tipos
+  (migración `config_agendas_cupo_incluye_generales`).
+- Backoffice (v43): casilla "Separa turnos de 1ra vez y recurrentes" en Especialidades; en Agendas se
+  muestran los casilleros según la especialidad; en Turnos, los generales llevan el badge "General".
+  La agenda del día que reciben los médicos por mail también los muestra como "General".
+
 ### Padrón de pacientes del hospital
 
 El hospital manda cada mes un Excel con el padrón completo (columnas APELLIDO, NOMBRE, DOCUMENTO,
@@ -215,6 +230,11 @@ El sistema maneja datos de **menores** (nombre, DNI, fecha de nacimiento, contac
 - **Padrón automático:** el workflow se arregló en diciembre 2026, pero falta verlo andar con un archivo
   real (subida del CSV de descartados, movimiento del original y mail).
 - Tokens escritos dentro de algunos workflows de n8n: pasarlos a credenciales y rotarlos.
+
+- **Agenda del día a los médicos (n8n):** se manda sólo a médicos con turnos Reservado/Confirmado ese día,
+  con copia a estadística del hospital. Una ejecución manual sin mail de prueba les llega de verdad: para
+  probar, usar el campo de prueba del nodo `Config`. Hay profesionales de Otorrino sin mail cargado: no
+  reciben nada hasta cargarlo.
 
 ### Decisiones tomadas
 
